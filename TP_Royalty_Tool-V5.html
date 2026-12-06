@@ -1,0 +1,747 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TP &amp; Royalty Entry Log</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<style>
+  :root{
+    --bg:#f4f6f8; --card:#ffffff; --text:#1a2430; --muted:#5a6b7b;
+    --accent:#1f3b57; --accent2:#2f6fb0; --border:#d8e0e8; --stripe:#f6f9fc;
+    --ok:#1e8e5a; --err:#c0392b;
+  }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){
+      --bg:#14191f; --card:#1d232b; --text:#e8edf2; --muted:#9aa8b4;
+      --accent:#5b9bd8; --accent2:#5b9bd8; --border:#303a44; --stripe:#232a33;
+    }
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:Segoe UI,Arial,sans-serif;padding:18px;}
+  h1{font-size:1.4rem;color:var(--accent);margin:0 0 4px;}
+  p.sub{color:var(--muted);margin:0 0 18px;font-size:.9rem;}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:16px;margin-bottom:16px;}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;}
+  button{background:var(--accent2);color:#fff;border:0;border-radius:6px;padding:8px 13px;font-size:.85rem;cursor:pointer;}
+  button.secondary{background:var(--muted);}
+  button.addbtn{padding:7px 10px;flex:0 0 auto;}
+  button:hover{filter:brightness(1.08);}
+  .status{font-size:.82rem;color:var(--muted);margin-top:4px;}
+  .status.ok{color:var(--ok);font-weight:600;}
+  .warn{background:#fff6e0;color:#7a5a00;border:1px solid #e8d48a;border-radius:8px;padding:10px 14px;font-size:.85rem;margin-bottom:16px;}
+  @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .warn{background:#332a10;color:#e8d48a;border-color:#5a4a1a;} }
+  form{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px;}
+  label{font-size:.76rem;color:var(--muted);display:block;margin-bottom:3px;}
+  input,select{width:100%;padding:7px 8px;border:1px solid var(--border);border-radius:6px;background:transparent;color:var(--text);font-size:.86rem;}
+  select option{color:#000;}
+  .selectrow{display:flex;gap:4px;}
+  .submitwrap{grid-column:1/-1;display:flex;gap:10px;margin-top:4px;flex-wrap:wrap;}
+  table{width:100%;border-collapse:collapse;font-size:.8rem;}
+  th,td{border:1px solid var(--border);padding:6px 7px;text-align:left;white-space:nowrap;}
+  th{background:var(--accent);color:#fff;position:sticky;top:0;}
+  th.sortable{cursor:pointer;user-select:none;}
+  th.sortable:hover{filter:brightness(1.15);}
+  tr:nth-child(even) td{background:var(--stripe);}
+  td select, td input{min-width:90px;}
+  a.royalty{color:var(--accent2);font-weight:600;cursor:pointer;text-decoration:underline;}
+  .tablewrap{overflow-x:auto;max-height:440px;overflow-y:auto;}
+  .msg{font-size:.85rem;margin-top:8px;min-height:1.1em;}
+  .msg.err{color:var(--err);}
+  .msg.ok{color:var(--ok);}
+  .acts button{padding:4px 7px;font-size:.78rem;margin-right:4px;}
+  .printonly{display:none;}
+  #colCheckboxes label{display:flex;align-items:center;gap:5px;font-size:.82rem;color:var(--text);font-weight:normal;background:var(--stripe);border:1px solid var(--border);padding:5px 9px;border-radius:6px;}
+  #colCheckboxes input{width:auto;}
+  @media print{
+    body *{ visibility:hidden; }
+    #printArea, #printArea *{ visibility:visible; }
+    #printArea{ position:absolute; left:0; top:0; width:100%; display:block !important; }
+    #printArea h2{color:#1f3b57;margin-bottom:4px;}
+    #printArea p{color:#444;font-size:12px;margin-top:0;}
+    #printArea table{width:100%;border-collapse:collapse;font-size:11px;}
+    #printArea th,#printArea td{border:1px solid #888;padding:4px 6px;text-align:left;}
+    #printArea th{background:#1f3b57;color:#fff;}
+    #printArea tr:nth-child(even) td{background:#f2f5f8;}
+  }
+</style>
+</head>
+<body>
+
+<h1>TP &amp; Royalty Entry Log</h1>
+<p class="sub">Entry daalo → seedha Excel file me autosave hoga. Royalty# pe click = folder ki un PDFs me search hoga jinke andar "Form J O/S" likha ho aur usi me Royalty number bhi ho. TP# pe click = un PDFs me search hoga jinke andar "Form Inter-State Transit Pass" likha ho aur usi me TP number bhi ho. Rows edit/delete bhi kar sakte ho.</p>
+
+<div class="warn" id="fsaWarn" style="display:none;">
+  ⚠️ Aapka browser/device File System Access API support nahi karta, isliye <b>local Excel file / PDF folder</b> seedha connect nahi ho sakta (yeh sirf laptop ke Chrome/Edge me chalta hai). Mobile pe <b>☁️ GitHub Excel</b> button use karein — wahi cross-device kaam karta hai.
+</div>
+
+<div class="card row">
+  <div>
+    <button onclick="createExcel()">🆕 Nayi Excel File banao</button>
+    <button class="secondary" onclick="connectExcel()">📁 Purani Excel File kholo</button>
+    <button class="secondary" onclick="reconnectSaved()">🔄 Pichhli baar wali file/folder se jodo</button>
+    <div class="status" id="excelStatus">Excel: connect nahi hai</div>
+  </div>
+  <div style="margin-left:24px;">
+    <button onclick="connectGitHub()">☁️ GitHub Excel jodo / Settings</button>
+    <div class="status" id="githubHint" style="max-width:220px;">Mobile se access ke liye yeh use karein</div>
+  </div>
+  <div style="margin-left:24px;">
+    <button onclick="connectFolder()">📂 PDF Folder select karo</button>
+    <div class="status" id="folderStatus">Folder: connect nahi hai (laptop/Chrome only)</div>
+  </div>
+</div>
+
+<div class="card">
+  <form id="entryForm" onsubmit="return addEntry(event)">
+    <div><label>Date</label><input type="date" id="f_Date" required></div>
+    <div><label>TP#</label><input type="text" id="f_TP" required></div>
+    <div><label>Royalty#</label><input type="text" id="f_Royalty" required></div>
+    <div><label>Truck ID</label><div class="selectrow"><select id="f_Truck"></select><button type="button" class="addbtn" onclick="addListItem('TruckID','f_Truck')">+</button></div></div>
+    <div><label>Time</label><input type="time" id="f_Time"></div>
+    <div><label>Route</label><div class="selectrow"><select id="f_Route"></select><button type="button" class="addbtn" onclick="addListItem('Route','f_Route')">+</button></div></div>
+    <div><label>Dest</label><div class="selectrow"><select id="f_Dest"></select><button type="button" class="addbtn" onclick="addListItem('Dest','f_Dest')">+</button></div></div>
+    <div><label>Driver</label><div class="selectrow"><select id="f_Driver"></select><button type="button" class="addbtn" onclick="addListItem('Driver','f_Driver')">+</button></div></div>
+    <div><label>Material</label><div class="selectrow"><select id="f_Material"></select><button type="button" class="addbtn" onclick="addListItem('Material','f_Material')">+</button></div></div>
+    <div><label>Crusher</label><div class="selectrow"><select id="f_Crusher"></select><button type="button" class="addbtn" onclick="addListItem('Crusher','f_Crusher')">+</button></div></div>
+    <div><label>m3</label><input type="number" step="any" id="f_m3"></div>
+    <div><label>Weight</label><input type="number" step="any" id="f_Weight"></div>
+    <div class="submitwrap">
+      <button type="submit">➕ Entry Add karo</button>
+      <button type="button" class="secondary" onclick="downloadFallback()">⬇️ Excel Download karo (backup)</button>
+    </div>
+  </form>
+  <div class="msg" id="formMsg"></div>
+</div>
+
+<div class="card">
+  <h3 style="margin:0 0 10px;font-size:1rem;color:var(--accent);">🔍 Filter karo</h3>
+  <div class="row">
+    <div style="min-width:140px;"><label>Truck ID</label><select id="flt_Truck" onchange="renderTable()"></select></div>
+    <div style="min-width:160px;"><label>Crusher</label><select id="flt_Crusher" onchange="renderTable()"></select></div>
+    <div style="align-self:flex-end;"><button class="secondary" onclick="resetFilters()">♻️ Filter hatao</button></div>
+  </div>
+  <div style="margin-top:14px;">
+    <label style="margin-bottom:6px;">Report me kaunse columns chahiye (print/PDF ke liye):</label>
+    <div id="colCheckboxes" class="row"></div>
+  </div>
+  <div class="submitwrap" style="margin-top:10px;">
+    <button onclick="generateReport()">🖨️ Filtered Report — Print / PDF</button>
+  </div>
+</div>
+
+<div id="printArea" class="printonly"></div>
+
+<div class="card">
+  <div class="tablewrap">
+    <table id="logTable">
+      <thead><tr id="tableHead"></tr></thead>
+      <tbody id="tableBody"></tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+const COLUMNS = ["Date","TP#","Royalty#","Truck ID","Time","Route","Dest","Driver","Material","Crusher","m3","Weight"];
+const FIELD_IDS = ["f_Date","f_TP","f_Royalty","f_Truck","f_Time","f_Route","f_Dest","f_Driver","f_Material","f_Crusher","f_m3","f_Weight"];
+const LIST_KEYS = ["TruckID","Route","Dest","Driver","Material","Crusher"];
+const COL_TO_LISTKEY = {"Truck ID":"TruckID","Route":"Route","Dest":"Dest","Driver":"Driver","Material":"Material","Crusher":"Crusher"};
+
+let LISTS = {
+  TruckID:["0127","2809","9392","9050","2872"],
+  Route:["Moradabad","Bijnor"],
+  Dest:["Amroha"],
+  Driver:["Jishan","Pappu","Pankaj","Sachin","Dinesh","Devendra","SamSher","Gurdeep","Gurpreet","Umeed"],
+  Material:["Stone Dust","Ordinary Sand(Category1)","Bajri(Single)"],
+  Crusher:["Badesha","Pannu","Govind","Baba GuruDitta","Baba Deep","Dhillon","RS Stone Crusher","Kataria","Manral Associates","Shri Guru Teg Bahadur","Riddhi Siddhi","Balaji","Kosi Natural Screening"]
+};
+
+let excelHandle = null;
+let pdfRootHandle = null;
+let pdfIndex = [];
+let entries = [];
+
+// ---------- GitHub cloud Excel (works on any device/browser, including mobile) ----------
+let githubCfg = null;   // {owner, repo, path, token}
+let githubSha = null;   // current file's git sha, needed to update it
+let useGitHub = false;  // true when the active backend is GitHub, not a local file
+
+const hasFSA = 'showOpenFilePicker' in window && 'showDirectoryPicker' in window;
+if(!hasFSA){ document.getElementById('fsaWarn').style.display = 'block'; }
+
+let sortState = {col:null, asc:true};
+
+const thead = document.getElementById('tableHead');
+COLUMNS.forEach((c,idx)=>{
+  const th=document.createElement('th');
+  th.textContent=c; th.id='th_'+idx; th.className='sortable';
+  th.onclick=()=>sortByColumn(idx);
+  thead.appendChild(th);
+});
+const actionTh = document.createElement('th'); actionTh.textContent='Action'; thead.appendChild(actionTh);
+
+function sortByColumn(idx){
+  if(sortState.col===idx) sortState.asc = !sortState.asc; else { sortState.col=idx; sortState.asc=true; }
+  const colName = COLUMNS[idx];
+  entries.sort((a,b)=>{
+    let va=a[idx], vb=b[idx];
+    if(colName==='m3' || colName==='Weight'){
+      va=parseFloat(va)||0; vb=parseFloat(vb)||0;
+      return sortState.asc ? va-vb : vb-va;
+    }
+    va=String(va||'').toLowerCase(); vb=String(vb||'').toLowerCase();
+    return sortState.asc ? va.localeCompare(vb) : vb.localeCompare(va);
+  });
+  renderTable();
+  updateSortIndicators();
+}
+function updateSortIndicators(){
+  COLUMNS.forEach((c,idx)=>{
+    document.getElementById('th_'+idx).textContent = c + (sortState.col===idx ? (sortState.asc ? ' \u25B2' : ' \u25BC') : '');
+  });
+}
+
+function setMsg(text, ok){
+  const m = document.getElementById('formMsg');
+  m.textContent = text;
+  m.className = 'msg ' + (ok ? 'ok' : 'err');
+}
+
+// ---------- IndexedDB (remember handles across sessions) ----------
+function idbOpen(){
+  return new Promise((res,rej)=>{
+    const req = indexedDB.open('tprLogDB',1);
+    req.onupgradeneeded = ()=> req.result.createObjectStore('handles');
+    req.onsuccess = ()=> res(req.result);
+    req.onerror = ()=> rej(req.error);
+  });
+}
+async function idbSet(key, val){
+  const db = await idbOpen();
+  return new Promise((res,rej)=>{
+    const tx = db.transaction('handles','readwrite');
+    tx.objectStore('handles').put(val, key);
+    tx.oncomplete = ()=>res(); tx.onerror = ()=>rej(tx.error);
+  });
+}
+async function idbGet(key){
+  const db = await idbOpen();
+  return new Promise((res,rej)=>{
+    const tx = db.transaction('handles','readonly');
+    const req = tx.objectStore('handles').get(key);
+    req.onsuccess = ()=>res(req.result); req.onerror = ()=>rej(req.error);
+  });
+}
+
+// ---------- Excel connect / create ----------
+async function createExcel(){
+  if(!hasFSA){ alert('Yeh feature sirf Chrome/Edge me chalta hai.'); return; }
+  try{
+    const handle = await window.showSaveFilePicker({
+      suggestedName: 'TP_Royalty_Log.xlsx',
+      types: [{description:'Excel', accept:{'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':['.xlsx']}}]
+    });
+    excelHandle = handle;
+    useGitHub = false;
+    entries = [];
+    await writeAllLocal();
+    await idbSet('excel', handle);
+    populateSelects();
+    renderTable();
+    document.getElementById('excelStatus').textContent = 'Excel: ' + handle.name + ' ✅';
+    document.getElementById('excelStatus').className = 'status ok';
+  }catch(e){ if(e.name!=='AbortError') alert('Error: '+e.message); }
+}
+
+async function connectExcel(){
+  if(!hasFSA){ alert('Yeh feature sirf Chrome/Edge me chalta hai.'); return; }
+  try{
+    const [handle] = await window.showOpenFilePicker({
+      types: [{description:'Excel', accept:{'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':['.xlsx']}}]
+    });
+    excelHandle = handle;
+    useGitHub = false;
+    await idbSet('excel', handle);
+    await loadExcelData();
+    document.getElementById('excelStatus').textContent = 'Excel: ' + handle.name + ' ✅';
+    document.getElementById('excelStatus').className = 'status ok';
+  }catch(e){ if(e.name!=='AbortError') alert('Error: '+e.message); }
+}
+
+async function reconnectSaved(){
+  try{
+    const eh = await idbGet('excel');
+    if(eh){
+      let perm = await eh.queryPermission({mode:'readwrite'});
+      if(perm!=='granted') perm = await eh.requestPermission({mode:'readwrite'});
+      if(perm==='granted'){
+        excelHandle = eh;
+        useGitHub = false;
+        await loadExcelData();
+        document.getElementById('excelStatus').textContent = 'Excel: ' + eh.name + ' ✅';
+        document.getElementById('excelStatus').className = 'status ok';
+      }
+    }
+    const fh = await idbGet('pdfRoot');
+    if(fh){
+      let permf = await fh.queryPermission({mode:'read'});
+      if(permf!=='granted') permf = await fh.requestPermission({mode:'read'});
+      if(permf==='granted'){
+        pdfRootHandle = fh; pdfIndex=[];
+        await indexDir(fh);
+        document.getElementById('folderStatus').textContent = 'Folder: ' + fh.name + ' (' + pdfIndex.length + ' PDF) ✅';
+        document.getElementById('folderStatus').className = 'status ok';
+      }
+    }
+    if(!eh && !fh) alert('Koi saved connection nahi mila.');
+  }catch(e){ alert('Error: '+e.message); }
+}
+
+function parseWorkbookBuffer(buf){
+  const wb = XLSX.read(buf, {type:'array'});
+  const logWs = wb.Sheets['Log'] || wb.Sheets[wb.SheetNames[0]];
+  const rows = XLSX.utils.sheet_to_json(logWs, {header:1, defval:''});
+  entries = rows.slice(1).filter(r=>r.length && r[1]!=='').map(r=>{
+    return COLUMNS.map((c,i)=> r[i]!==undefined ? String(r[i]) : '');
+  });
+  if(wb.Sheets['Lists']){
+    const lrows = XLSX.utils.sheet_to_json(wb.Sheets['Lists'], {header:1, defval:''});
+    const header = lrows[0] || [];
+    const newLists = {};
+    LIST_KEYS.forEach(k=>{
+      const idx = header.indexOf(k);
+      if(idx===-1){ newLists[k]=LISTS[k]; return; }
+      const vals = lrows.slice(1).map(r=>r[idx]).filter(v=>v!==undefined && v!=='');
+      newLists[k] = vals.length ? vals : LISTS[k];
+    });
+    LISTS = newLists;
+  }
+  populateSelects();
+  renderTable();
+}
+
+async function loadExcelData(){
+  const file = await excelHandle.getFile();
+  const buf = await file.arrayBuffer();
+  parseWorkbookBuffer(buf);
+}
+
+// ---------- Write (autosave) ----------
+async function writeWorkbook(handle, wb){
+  const out = XLSX.write(wb, {type:'array', bookType:'xlsx'});
+  const writable = await handle.createWritable();
+  await writable.write(new Blob([out]));
+  await writable.close();
+}
+function buildListsSheet(){
+  const maxLen = Math.max(...LIST_KEYS.map(k=>LISTS[k].length));
+  const rows = [LIST_KEYS];
+  for(let i=0;i<maxLen;i++){
+    rows.push(LIST_KEYS.map(k=> LISTS[k][i] !== undefined ? LISTS[k][i] : ''));
+  }
+  return XLSX.utils.aoa_to_sheet(rows);
+}
+async function writeAllLocal(){
+  if(!excelHandle){ return; }
+  try{
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([COLUMNS, ...entries]), 'Log');
+    XLSX.utils.book_append_sheet(wb, buildListsSheet(), 'Lists');
+    await writeWorkbook(excelHandle, wb);
+    setMsg('✅ Autosave ho gaya.', true);
+  }catch(e){
+    setMsg('⚠️ Save nahi hua: '+e.message, false);
+  }
+}
+
+// ---------- GitHub cloud backend ----------
+function loadGithubCfg(){
+  try{ return JSON.parse(localStorage.getItem('tprGithubCfg') || 'null'); }catch(e){ return null; }
+}
+function saveGithubCfg(cfg){ localStorage.setItem('tprGithubCfg', JSON.stringify(cfg)); }
+
+function b64ToArrayBuffer(b64){
+  const bin = atob(b64.replace(/\n/g,''));
+  const bytes = new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++) bytes[i] = bin.charCodeAt(i);
+  return bytes.buffer;
+}
+function arrayBufferToB64(buf){
+  let binary = '';
+  const bytes = new Uint8Array(buf);
+  const chunk = 0x8000;
+  for(let i=0;i<bytes.length;i+=chunk){
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i+chunk));
+  }
+  return btoa(binary);
+}
+function githubApiUrl(){
+  const cleanPath = githubCfg.path.split('/').map(encodeURIComponent).join('/');
+  return 'https://api.github.com/repos/'+githubCfg.owner+'/'+githubCfg.repo+'/contents/'+cleanPath;
+}
+async function githubRequest(method, body){
+  const headers = {
+    'Authorization': 'Bearer ' + githubCfg.token,
+    'Accept': 'application/vnd.github+json'
+  };
+  const opts = {method, headers};
+  if(body){ opts.body = JSON.stringify(body); headers['Content-Type'] = 'application/json'; }
+  return fetch(githubApiUrl(), opts);
+}
+
+async function connectGitHub(){
+  const existing = loadGithubCfg() || {owner:'', repo:'', path:'TP_Royalty_Log.xlsx', token:''};
+  const owner = prompt('GitHub username/org (jahan data repo hai):', existing.owner);
+  if(owner===null) return;
+  const repo = prompt('Data repo ka naam (private repo recommend hai — alag se banayein):', existing.repo);
+  if(repo===null) return;
+  const path = prompt('Excel file ka path us repo me (example: TP_Royalty_Log.xlsx):', existing.path);
+  if(path===null) return;
+  const token = prompt('GitHub Personal Access Token (fine-grained, sirf isi repo ke liye, Contents: Read & Write permission):', existing.token);
+  if(token===null) return;
+  githubCfg = {owner:owner.trim(), repo:repo.trim(), path:path.trim(), token:token.trim()};
+  saveGithubCfg(githubCfg);
+  await loadFromGitHub();
+}
+
+async function loadFromGitHub(){
+  if(!githubCfg){ githubCfg = loadGithubCfg(); if(!githubCfg){ return; } }
+  document.getElementById('excelStatus').textContent = 'Excel (GitHub): load ho raha hai...';
+  document.getElementById('excelStatus').className = 'status';
+  try{
+    const res = await githubRequest('GET');
+    if(res.status===404){
+      if(confirm('Yeh file repo me nahi mili. Nayi khaali Excel file GitHub me banaayein?')){
+        entries = []; githubSha = null; useGitHub = true; excelHandle = null;
+        await writeAllGitHub();
+        populateSelects(); renderTable();
+      } else {
+        document.getElementById('excelStatus').textContent = 'Excel: connect nahi hai';
+      }
+      return;
+    }
+    if(!res.ok){ throw new Error(res.status+': '+(await res.text())); }
+    const data = await res.json();
+    githubSha = data.sha;
+    parseWorkbookBuffer(b64ToArrayBuffer(data.content));
+    useGitHub = true; excelHandle = null;
+    document.getElementById('excelStatus').textContent = 'Excel (GitHub): ' + githubCfg.path + ' ✅';
+    document.getElementById('excelStatus').className = 'status ok';
+  }catch(e){
+    alert('GitHub se load nahi hua: ' + e.message);
+    document.getElementById('excelStatus').textContent = 'Excel: connect nahi hai';
+  }
+}
+
+async function writeAllGitHub(){
+  if(!githubCfg){ return; }
+  try{
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([COLUMNS, ...entries]), 'Log');
+    XLSX.utils.book_append_sheet(wb, buildListsSheet(), 'Lists');
+    const out = XLSX.write(wb, {type:'array', bookType:'xlsx'});
+    const body = { message:'TP & Royalty log update ('+new Date().toISOString()+')', content: arrayBufferToB64(out) };
+    if(githubSha) body.sha = githubSha;
+    const res = await githubRequest('PUT', body);
+    if(!res.ok){ throw new Error(res.status+': '+(await res.text())); }
+    const data = await res.json();
+    githubSha = data.content.sha;
+    setMsg('✅ GitHub me autosave ho gaya.', true);
+  }catch(e){
+    setMsg('⚠️ GitHub save nahi hua: ' + e.message, false);
+  }
+}
+
+// Single entry point every add/edit/delete action calls — routes to whichever backend is active.
+async function saveData(){
+  if(useGitHub){ await writeAllGitHub(); }
+  else if(excelHandle){ await writeAllLocal(); }
+  else { setMsg('⚠️ Excel connect nahi hai — entry sirf table me hai, file me save nahi.', false); }
+}
+
+// ---------- PDF folder ----------
+async function connectFolder(){
+  if(!hasFSA){ alert('Yeh feature sirf Chrome/Edge me chalta hai.'); return; }
+  try{
+    pdfRootHandle = await window.showDirectoryPicker();
+    await idbSet('pdfRoot', pdfRootHandle);
+    pdfIndex = [];
+    document.getElementById('folderStatus').textContent = 'Folder: scan ho raha hai...';
+    await indexDir(pdfRootHandle);
+    document.getElementById('folderStatus').textContent = 'Folder: ' + pdfRootHandle.name + ' (' + pdfIndex.length + ' PDF mile) ✅';
+    document.getElementById('folderStatus').className = 'status ok';
+  }catch(e){ if(e.name!=='AbortError') alert('Error: '+e.message); }
+}
+async function indexDir(dirHandle){
+  for await (const [name, handle] of dirHandle.entries()){
+    if(handle.kind==='file' && name.toLowerCase().endsWith('.pdf')){
+      pdfIndex.push({name, handle});
+    } else if(handle.kind==='directory'){
+      await indexDir(handle);
+    }
+  }
+}
+// ---------- PDF content search (shared by Royalty# and TP#) ----------
+let _pdfjsReady = false;
+function ensurePdfJs(){
+  if(_pdfjsReady) return true;
+  if(!window['pdfjsLib']) return false;
+  pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  _pdfjsReady = true;
+  return true;
+}
+async function getPdfText(entry){
+  if(entry.text !== undefined) return entry.text;
+  try{
+    const file = await entry.handle.getFile();
+    const buf = await file.arrayBuffer();
+    const pdf = await pdfjsLib.getDocument({data:buf}).promise;
+    let text = '';
+    for(let i=1;i<=pdf.numPages;i++){
+      const page = await pdf.getPage(i);
+      const content = await page.getTextContent();
+      text += content.items.map(it=>it.str).join(' ') + ' ';
+    }
+    entry.text = text.toLowerCase();
+  }catch(e){
+    entry.text = '';
+  }
+  return entry.text;
+}
+async function openPdfByContent(value, requiredPhrase, kindLabel){
+  if(!pdfRootHandle){ alert('Pehle PDF Folder select karo.'); return; }
+  const q = value.trim().toLowerCase();
+  if(!q) return;
+  if(!ensurePdfJs()){
+    // pdf.js loads with "defer", so on a slow connection it may still be loading — wait briefly and retry once.
+    setMsg('⏳ PDF search library load ho rahi hai, thoda ruko...', true);
+    await new Promise(r=>setTimeout(r, 2000));
+    if(!ensurePdfJs()){
+      alert('PDF search library load nahi ho payi — internet connection check karein ya page reload karein.');
+      setMsg('', true);
+      return;
+    }
+  }
+  const phrase = requiredPhrase.toLowerCase();
+  setMsg('🔍 '+kindLabel+' "'+value+'" ke liye "'+requiredPhrase+'" wali PDFs me search ho raha hai... (thoda time lag sakta hai)', true);
+  for(const entry of pdfIndex){
+    const text = await getPdfText(entry);
+    if(text.includes(phrase) && text.includes(q)){
+      const file = await entry.handle.getFile();
+      const url = URL.createObjectURL(file);
+      window.open(url, '_blank');
+      setMsg('✅ '+kindLabel+' "'+value+'" "'+entry.name+'" me mil gaya.', true);
+      return;
+    }
+  }
+  setMsg('⚠️ '+kindLabel+' "'+value+'" wali koi "'+requiredPhrase+'" PDF nahi mili.', false);
+  alert(kindLabel+' "'+value+'" wali, "'+requiredPhrase+'" likhi hui koi PDF folder me nahi mili.');
+}
+async function openPdfFor(royalty){
+  return openPdfByContent(royalty, 'Form J O/S', 'Royalty#');
+}
+async function openPdfForTp(tp){
+  return openPdfByContent(tp, 'Form Inter-State Transit Pass', 'TP#');
+}
+
+// ---------- Dropdown lists ----------
+function populateSelects(){
+  const map = {f_Truck:'TruckID', f_Route:'Route', f_Dest:'Dest', f_Driver:'Driver', f_Material:'Material', f_Crusher:'Crusher'};
+  Object.keys(map).forEach(selId=>{
+    const sel = document.getElementById(selId);
+    const keep = sel.value;
+    sel.innerHTML='';
+    LISTS[map[selId]].forEach(v=>{
+      const o=document.createElement('option'); o.value=v; o.textContent=v; sel.appendChild(o);
+    });
+    if(LISTS[map[selId]].includes(keep)) sel.value = keep;
+  });
+  populateFilterSelects();
+}
+function populateFilterSelects(){
+  const fmap = {flt_Truck:'TruckID', flt_Crusher:'Crusher'};
+  Object.keys(fmap).forEach(id=>{
+    const sel = document.getElementById(id);
+    if(!sel) return;
+    const keep = sel.value;
+    sel.innerHTML = '<option value="">Sab</option>';
+    LISTS[fmap[id]].forEach(v=>{ const o=document.createElement('option'); o.value=v; o.textContent=v; sel.appendChild(o); });
+    sel.value = keep;
+  });
+}
+function addListItem(listKey, selectId){
+  const val = prompt('Naya value daalein ('+listKey+'):');
+  if(!val) return;
+  if(LISTS[listKey].includes(val)){ alert('Yeh pehle se list me hai.'); return; }
+  LISTS[listKey].push(val);
+  populateSelects();
+  document.getElementById(selectId).value = val;
+  saveData();
+}
+
+// ---------- Filters ----------
+const COL_IDX = {}; COLUMNS.forEach((c,i)=> COL_IDX[c]=i);
+function matchesFilter(row){
+  const gv = id=>{ const el=document.getElementById(id); return el ? el.value.trim().toLowerCase() : ''; };
+  const truck=gv('flt_Truck'), crusher=gv('flt_Crusher');
+  if(truck && (row[COL_IDX['Truck ID']]||'').toLowerCase()!==truck) return false;
+  if(crusher && (row[COL_IDX['Crusher']]||'').toLowerCase()!==crusher) return false;
+  return true;
+}
+function resetFilters(){
+  ['flt_Truck','flt_Crusher'].forEach(id=>{
+    const el=document.getElementById(id); if(el) el.value='';
+  });
+  renderTable();
+}
+
+// ---------- Column selection (for report) ----------
+const colCheckDiv = document.getElementById('colCheckboxes');
+function colChkId(c){ return 'colchk_'+c.replace(/[^a-zA-Z0-9]/g,''); }
+COLUMNS.forEach(c=>{
+  const label=document.createElement('label');
+  const cb=document.createElement('input'); cb.type='checkbox'; cb.checked=true; cb.id=colChkId(c);
+  label.appendChild(cb); label.appendChild(document.createTextNode(c));
+  colCheckDiv.appendChild(label);
+});
+function getSelectedColumns(){ return COLUMNS.filter(c=> document.getElementById(colChkId(c)).checked); }
+
+function generateReport(){
+  const selCols = getSelectedColumns();
+  if(selCols.length===0){ alert('Kam se kam ek column select karo.'); return; }
+  const rows = entries.filter(matchesFilter);
+  if(rows.length===0){ alert('Filter ke hisaab se koi data nahi mila.'); return; }
+  const truck = document.getElementById('flt_Truck').value;
+  const totalWeight = rows.reduce((s,r)=> s + (parseFloat(r[COL_IDX['Weight']])||0), 0);
+  let html = '<h2>Truck Trip Report</h2><p>' +
+    (truck? 'Truck ID: '+truck+' &nbsp;|&nbsp; ' : '') +
+    'Total Entries: '+rows.length+' &nbsp;|&nbsp; <b>Total Weight: '+(Math.round(totalWeight*100)/100)+'</b>'+
+    ' &nbsp;|&nbsp; Generated: '+new Date().toLocaleString()+'</p>';
+  html += '<table><thead><tr>'+selCols.map(c=>'<th>'+c+'</th>').join('')+'</tr></thead><tbody>';
+  rows.forEach(row=>{
+    html += '<tr>'+selCols.map(c=>'<td>'+(row[COL_IDX[c]]||'')+'</td>').join('')+'</tr>';
+  });
+  if(selCols.includes('Weight')){
+    const wPos = selCols.indexOf('Weight');
+    const tw = Math.round(totalWeight*100)/100;
+    const cells = selCols.map((c,i)=>{
+      if(i===wPos) return '<td style="font-weight:bold;">'+(wPos===0 ? 'Total: '+tw : tw)+'</td>';
+      if(i===wPos-1) return '<td style="font-weight:bold;text-align:right;">Total Weight</td>';
+      return '<td></td>';
+    });
+    html += '<tr>'+cells.join('')+'</tr>';
+  }
+  html += '</tbody></table>';
+  document.getElementById('printArea').innerHTML = html;
+  window.print();
+}
+
+// ---------- Table render ----------
+function renderTable(){
+  const tbody = document.getElementById('tableBody');
+  tbody.innerHTML = '';
+  entries.forEach((row, idx)=>{ if(matchesFilter(row)) tbody.appendChild(buildRow(row, idx)); });
+}
+function buildRow(row, idx){
+  const tr = document.createElement('tr');
+  tr.id = 'row_'+idx;
+  row.forEach((v,i)=>{
+    const td = document.createElement('td');
+    if(COLUMNS[i]==='Royalty#'){
+      const a = document.createElement('a');
+      a.className='royalty'; a.textContent=v;
+      a.onclick = ()=>openPdfFor(String(v));
+      td.appendChild(a);
+    } else if(COLUMNS[i]==='TP#'){
+      const a = document.createElement('a');
+      a.className='royalty'; a.textContent=v;
+      a.onclick = ()=>openPdfForTp(String(v));
+      td.appendChild(a);
+    } else { td.textContent = v; }
+    tr.appendChild(td);
+  });
+  const actTd = document.createElement('td'); actTd.className='acts';
+  const editBtn = document.createElement('button'); editBtn.textContent='✏️'; editBtn.onclick=()=>startEdit(idx);
+  const delBtn = document.createElement('button'); delBtn.textContent='🗑️'; delBtn.className='secondary';
+  delBtn.onclick = async ()=>{ if(confirm('Yeh entry delete karein?')){ entries.splice(idx,1); await saveData(); renderTable(); } };
+  actTd.appendChild(editBtn); actTd.appendChild(delBtn);
+  tr.appendChild(actTd);
+  return tr;
+}
+function buildEditableCell(colName, value){
+  if(COL_TO_LISTKEY[colName]){
+    const sel = document.createElement('select');
+    LISTS[COL_TO_LISTKEY[colName]].forEach(v=>{
+      const o=document.createElement('option'); o.value=v; o.textContent=v;
+      if(v===value) o.selected=true;
+      sel.appendChild(o);
+    });
+    return sel;
+  }
+  const i = document.createElement('input');
+  i.type = (colName==='Date') ? 'date' : (colName==='Time') ? 'time' : (colName==='m3'||colName==='Weight') ? 'number' : 'text';
+  if(i.type==='number') i.step='any';
+  i.value = value;
+  return i;
+}
+function startEdit(idx){
+  const tr = document.getElementById('row_'+idx);
+  tr.innerHTML = '';
+  const inputs = [];
+  COLUMNS.forEach((c,i)=>{
+    const td = document.createElement('td');
+    const el = buildEditableCell(c, entries[idx][i]);
+    inputs.push(el); td.appendChild(el); tr.appendChild(td);
+  });
+  const actTd = document.createElement('td'); actTd.className='acts';
+  const saveBtn = document.createElement('button'); saveBtn.textContent='💾';
+  saveBtn.onclick = async ()=>{
+    const newRow = inputs.map(el=>el.value);
+    if(!newRow[1] || !newRow[2]){ alert('TP# aur Royalty# zaroori hai.'); return; }
+    entries[idx] = newRow;
+    await saveData();
+    renderTable();
+  };
+  const cancelBtn = document.createElement('button'); cancelBtn.textContent='✖️'; cancelBtn.className='secondary';
+  cancelBtn.onclick = ()=> renderTable();
+  actTd.appendChild(saveBtn); actTd.appendChild(cancelBtn);
+  tr.appendChild(actTd);
+}
+
+// ---------- Add entry ----------
+async function addEntry(ev){
+  ev.preventDefault();
+  const vals = FIELD_IDS.map(id => document.getElementById(id).value);
+  if(!vals[1] || !vals[2]){ setMsg('TP# aur Royalty# zaroori hai.', false); return false; }
+  entries.push(vals);
+  await saveData();
+  renderTable();
+  document.getElementById('entryForm').reset();
+  populateSelects();
+  return false;
+}
+
+function downloadFallback(){
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([COLUMNS, ...entries]), 'Log');
+  XLSX.utils.book_append_sheet(wb, buildListsSheet(), 'Lists');
+  const out = XLSX.write(wb, {type:'array', bookType:'xlsx'});
+  const blob = new Blob([out], {type:'application/octet-stream'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'TP_Royalty_Log_backup.xlsx';
+  document.body.appendChild(a); a.click(); a.remove();
+}
+
+populateSelects();
+(function autoReconnectGithub(){
+  const cfg = loadGithubCfg();
+  if(cfg && cfg.owner && cfg.repo && cfg.path && cfg.token){
+    githubCfg = cfg;
+    loadFromGitHub();
+  }
+})();
+</script>
+</body>
+</html>
